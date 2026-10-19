@@ -11,9 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"golang.org/x/text/language"
-	"golang.org/x/text/message"
-
 	"github.com/gotk3/gotk3/gdk"
 	"github.com/gotk3/gotk3/gtk"
 	"github.com/hultan/dialog"
@@ -44,8 +41,8 @@ type movieWindow struct {
 	deleteButton             *gtk.Button
 	castAndCrewList          *gtk.ListBox
 	movieStack               *gtk.Stack
-	bitrateLabel             *gtk.Label
 	watchedAtLabel           *gtk.Label
+	updateButton             *gtk.Button
 
 	guiMovie  *Movie
 	dataMovie *data.Movie
@@ -104,6 +101,19 @@ func newMovieWindow(builder *builder.Builder, parent gtk.IWindow, db *data.Datab
 	})
 	m.deleteButton = button
 
+	button = builder.GetObject("updateButton").(*gtk.Button)
+	_ = button.Connect("clicked", func() {
+		if !m.onUpdateMovie() {
+			return
+		}
+		if !m.saveMovie() {
+			return
+		}
+		m.window.Hide()
+		m.closeCallback(gtk.RESPONSE_ACCEPT, m.guiMovie, m.dataMovie)
+	})
+	m.updateButton = button
+
 	m.imdbUrlEntry = builder.GetObject("imdbUrlEntry").(*gtk.Entry)
 	m.pathEntry = builder.GetObject("pathEntry").(*gtk.Entry)
 	m.titleEntry = builder.GetObject("titleEntry").(*gtk.Entry)
@@ -120,7 +130,6 @@ func newMovieWindow(builder *builder.Builder, parent gtk.IWindow, db *data.Datab
 	m.runtimeEntry = builder.GetObject("runtimeEntry").(*gtk.Entry)
 	m.castAndCrewList = builder.GetObject("castAndCrewList").(*gtk.ListBox)
 	m.movieStack = builder.GetObject("movieStack").(*gtk.Stack)
-	m.bitrateLabel = builder.GetObject("bitrateLabel").(*gtk.Label)
 	m.watchedAtLabel = builder.GetObject("watchedAtLabel").(*gtk.Label)
 
 	eventBox := builder.GetObject("imageEventBox").(*gtk.EventBox)
@@ -201,7 +210,6 @@ func (m *movieWindow) fillForm() {
 	if m.guiMovie.size == 0 {
 		m.guiMovie.size = m.getMovieSize(m.guiMovie)
 	}
-	m.bitrateLabel.SetMarkup(calculateBitrateString(m.guiMovie))
 
 	if m.guiMovie.watchedAt != nil {
 		watchedAt := m.guiMovie.watchedAt.Format("2006-01-02")
@@ -232,18 +240,6 @@ func (m *movieWindow) getMovieSize(movie *Movie) int {
 	}
 
 	return int(info.Size())
-}
-
-func calculateBitrateString(movie *Movie) string {
-	p := message.NewPrinter(language.Swedish)
-	size := calculateBitrate(movie)
-	var format string
-	if size > bitRateWarning {
-		format = "Bitrate (est): <span foreground=\"red\">%d kbps</span>"
-	} else {
-		format = "Bitrate (est): %d kbps"
-	}
-	return p.Sprintf(format, size)
 }
 
 func (m *movieWindow) saveMovie() bool {
@@ -718,4 +714,50 @@ func (m *movieWindow) onImageClick() {
 	m.updateImage(fileData)
 	m.guiMovie.image = fileData
 	m.guiMovie.imageHasChanged = true
+}
+
+func (m *movieWindow) onUpdateMovie() bool {
+	url := getEntryText(m.imdbUrlEntry)
+	if url == "" {
+		return false
+	}
+
+	manager := imdb.ManagerNew()
+	movieImdb, err := manager.GetMovie(url)
+
+	if err != nil {
+		var txt strings.Builder
+		for _, err := range manager.Errors {
+			txt.WriteString(err.Error())
+			txt.WriteString("\n\n")
+			//txt += err.Error() + "\n"
+		}
+		_, _ = dialog.Title("Errors while retrieving IMDB data...").
+			Text(txt.String()).WarningIcon().OkButton().Show()
+
+		return false
+	}
+
+	if !m.updateMovieInfo(movieImdb) {
+		return false
+	}
+
+	return true
+}
+
+func (m *movieWindow) updateMovieInfo(movieImdb *imdb.MovieImdb) bool {
+	if movieImdb == nil {
+		return false
+	}
+
+	m.ratingEntry.SetText(movieImdb.Rating)
+
+	var p data.Person
+	for _, person := range movieImdb.Persons {
+		p.Name = person.Name
+		p.Type = data.PersonType(person.Type)
+		m.guiMovie.persons = append(m.guiMovie.persons, p)
+	}
+
+	return true
 }

@@ -283,6 +283,31 @@ func (d *Database) UpdateMovie(movie *Movie) error {
 				}
 			}
 
+			// Handle persons
+			for _, person := range movie.Persons {
+				// To prevent a problem with the type getting overwritten
+				// with the zero value (0 = Director) for existing persons
+				t := person.Type
+
+				p, err := d.GetPerson(person.Name)
+				if err != nil {
+					return fmt.Errorf("failed to get person: %w", err)
+				}
+
+				if p == nil {
+					p, err = d.InsertPerson(&person)
+					if err != nil {
+						return fmt.Errorf("failed to insert person: %w", err)
+					}
+				}
+
+				p.Type = t
+
+				err = d.InsertMoviePerson(movie, p)
+				if err != nil {
+					return fmt.Errorf("failed to update movie person id: %w", err)
+				}
+			}
 			return nil
 		},
 	)
