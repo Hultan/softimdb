@@ -123,7 +123,7 @@ func (m *Manager) scrapeUrl(url string, ctx context.Context) (string, error) {
 
 		// Scroll the page smaller increments to trigger content loading
 		chromedp.ActionFunc(func(ctx context.Context) error {
-			for i := range 20 { // Try up to 20 scrolls
+			for i := range 6 { // Try up to 6 scrolls
 				err := chromedp.Evaluate(`window.scrollBy(0, 1200);`, nil).Do(ctx)
 				if err != nil {
 					log.Printf("Scroll attempt %d failed: %v\n", i+1, err)
@@ -132,12 +132,8 @@ func (m *Manager) scrapeUrl(url string, ctx context.Context) (string, error) {
 
 				// Check if the storyline is now visible after each scroll
 				var isVisible bool
-				err = chromedp.Evaluate(`document.querySelector('div[data-testid="storyline-plot-summary"]') !== null`, &isVisible).Do(ctx)
-				if err != nil {
-					log.Println("Error checking storyline visibility:", err)
-				}
+				_ = chromedp.Evaluate(`document.querySelector('div[data-testid="storyline-plot-summary"]') !== null`, &isVisible).Do(ctx)
 				if isVisible {
-					log.Println("Storyline is now visible after scrolling!")
 					break
 				}
 			}
@@ -242,10 +238,10 @@ func (m *Manager) getMovieGenres(doc *goquery.Document) ([]string, error) {
 
 func (m *Manager) getMovieStoryLine(doc *goquery.Document) (string, error) {
 	storyLine := doc.Find(`div[data-testid="storyline-plot-summary"]`).Text()
-	if storyLine == "" {
-		// We retrieved an invalid storyLine, abort
-		return "", errors.New("story line is empty")
-	}
+	//if storyLine == "" {
+	// We retrieved an invalid storyLine, abort
+	// return "", errors.New("story line is empty")
+	//}
 	return storyLine, nil
 }
 
